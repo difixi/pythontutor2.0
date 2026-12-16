@@ -1,4 +1,4 @@
-const pyodideUrl = "https://jsdelivr.net" + "/pyodide/v0.25.1/full/pyodide.js";
+const pyodideUrl = "https://cdn." + "jsdelivr.net/pyodide/v0.25.1/full/pyodide.js";
 importScripts(pyodideUrl);
 
 
