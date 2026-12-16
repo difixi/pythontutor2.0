@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="style.css">
   <script>
     (function() {
-      const host = "https://cdnjs." + "https://cloudflare.com";
+      const host = ["https://cdnjs", "cloudflare.com", "ajax", "libs", "codemirror", "5.65.16"].join("/").replace("cdnjs/", "cdnjs.");
       [host + "/codemirror.min.css", host + "/theme/dracula.min.css"].forEach(href => {
         const link = document.createElement("link");
         link.rel = "stylesheet";
