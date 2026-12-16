@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ПитонТренажёр — задачи по Python с проверкой</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    const cmBase = "https://cloudflare.com" + "/ajax/libs/codemirror/5.65.16";
+    document.write(`<link rel="stylesheet" href="${cmBase}/codemirror.min.css">`);
+    document.write(`<link rel="stylesheet" href="${cmBase}/theme/dracula.min.css">`);
+    document.write(`<script src="${cmBase}/codemirror.min.js"><\/script>`);
+    document.write(`<script src="${cmBase}/mode/python/python.min.js"><\/script>`);
+  </script>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="logo">🐍 ПитонТренажёр</div>
+    <div class="status-bar">
+      <span id="pyodide-status" class="status-loading">⏳ Загрузка Python...</span>
+      <span id="progress-counter">Решено: 0 / 0</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="content-pane">
+      <div class="breadcrumbs" id="task-topic"></div>
+      <h1 id="task-title">Выберите задачу</h1>
+      
+      <details class="theory-box" open>
+        <summary>📖 Краткая теория по теме</summary>
+        <div id="task-theory" class="theory-content"></div>
+      </details>
+
+      <div class="task-box">
+        <h3>Условие задачи</h3>
+        <div id="task-description"></div>
+        <div id="task-examples" class="examples-grid"></div>
+      </div>
+    </main>
+
+    <section class="editor-pane">
+      <div class="editor-header">
+        <span>solution.py</span>
+        <button id="btn-reset" class="btn-secondary" title="Вернуть исходный шаблон">Сбросить код</button>
+      </div>
+      <textarea id="code-editor"></textarea>
+
+      <div class="controls">
+        <button id="btn-run" class="btn-secondary" disabled>▶ Запустить со своим вводом</button>
+        <button id="btn-check" class="btn-primary" disabled>✔ Проверить на тестах</button>
+      </div>
+
+      <div class="custom-io">
+        <label for="custom-input">Входные данные для свободного запуска (stdin):</label>
+        <textarea id="custom-input" rows="3" placeholder="Введите числа или строки, каждая с новой строки..."></textarea>
+      </div>
+
+      <div id="output-area" class="output-area">
+        <div class="placeholder-text">Нажмите «Проверить на тестах», чтобы отправить решение.</div>
+      </div>
+    </section>
+  </div>
+
+  <script>window.LESSONS = [];</script>
+  <script src="lessons/01_io.js"></script>
+  <script src="lessons/02_if.js"></script>
+  <script src="lessons/03_loops.js"></script>
+  <script src="lessons/04_strings.js"></script>
+  <script src="lessons/05_lists.js"></script>
+  <script src="lessons/06_advanced.js"></script>
+
+  <script src="app.js"></script>
+</body>
+</html>

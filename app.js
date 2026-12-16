@@ -1,0 +1,239 @@
+let editor = null;
+let currentTask = null;
+let solvedTasks = new Set(JSON.parse(localStorage.getItem("py_solved") || "[]"));
+
+let worker = null;
+let isPythonReady = false;
+let taskCounter = 0;
+const pendingCallbacks = new Map();
+const TIMEOUT_MS = 3000; // Лимит времени на 1 запуск: 3 секунды
+
+function setButtonsEnabled(enabled) {
+  document.getElementById("btn-run").disabled = !enabled;
+  document.getElementById("btn-check").disabled = !enabled;
+}
+
+function updateStatus(text, className) {
+  const statusEl = document.getElementById("pyodide-status");
+  statusEl.textContent = text;
+  statusEl.className = className;
+}
+
+// Запуск / перезапуск Web Worker
+function startWorker() {
+  if (worker) {
+    worker.terminate();
+  }
+  isPythonReady = false;
+  setButtonsEnabled(false);
+  updateStatus("⏳ Загрузка Python...", "status-loading");
+
+  worker = new Worker("worker.js");
+
+  worker.onmessage = (event) => {
+    const msg = event.data;
+    if (msg.type === "ready") {
+      isPythonReady = true;
+      setButtonsEnabled(true);
+      updateStatus("🟢 Python готов", "status-ready");
+    } else if (msg.type === "init_error") {
+      updateStatus("🔴 Ошибка загрузки Python", "status-loading");
+      console.error(msg.error);
+    } else if (msg.type === "result") {
+      const cb = pendingCallbacks.get(msg.id);
+      if (cb) {
+        pendingCallbacks.delete(msg.id);
+        cb.resolve({ stdout: msg.stdout, error: msg.error });
+      }
+    }
+  };
+}
+
+// Выполнение кода с защитой от бесконечного цикла
+function executePython(userCode, stdinText) {
+  return new Promise((resolve) => {
+    if (!isPythonReady) {
+      resolve({ stdout: "", error: "Интерпретатор ещё загружается. Подождите пару секунд." });
+      return;
+    }
+
+    const id = ++taskCounter;
+    const timer = setTimeout(() => {
+      pendingCallbacks.delete(id);
+      startWorker(); // Убиваем зависший поток и поднимаем чистый
+      resolve({
+        stdout: "",
+        error: "⏱ Превышено время выполнения (3 сек). Вероятно, в коде бесконечный цикл (например, while True)."
+      });
+    }, TIMEOUT_MS);
+
+    pendingCallbacks.set(id, {
+      resolve: (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      }
+    });
+
+    worker.postMessage({ id, code: userCode, stdinText });
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  editor = CodeMirror.fromTextArea(document.getElementById("code-editor"), {
+    mode: "python",
+    theme: "dracula",
+    lineNumbers: true,
+    indentUnit: 4,
+    tabSize: 4,
+    indentWithTabs: false,
+    extraKeys: {
+      Tab: (cm) => cm.replaceSelection("    ", "end")
+    }
+  });
+
+  renderSidebar();
+  if (LESSONS.length > 0) selectTask(LESSONS[0].id);
+  updateProgressCounter();
+  startWorker();
+});
+
+function renderSidebar() {
+  const sidebar = document.getElementById("sidebar");
+  sidebar.innerHTML = "";
+
+  const topics = [...new Set(LESSONS.map(l => l.topic))];
+  topics.forEach(topic => {
+    const group = document.createElement("div");
+    group.className = "topic-group";
+    group.innerHTML = `<div class="topic-title">${topic}</div>`;
+
+    LESSONS.filter(l => l.topic === topic).forEach(task => {
+      const item = document.createElement("div");
+      item.className = "task-item" + (currentTask?.id === task.id ? " active" : "");
+      item.dataset.id = task.id;
+      const isSolved = solvedTasks.has(task.id);
+      item.innerHTML = `
+        <span>${isSolved ? "✅" : "⚪"} ${task.title}</span>
+        <span class="badge-diff">${task.level}</span>
+      `;
+      item.onclick = () => selectTask(task.id);
+      group.appendChild(item);
+    });
+    sidebar.appendChild(group);
+  });
+}
+
+function selectTask(taskId) {
+  currentTask = LESSONS.find(l => l.id === taskId);
+  if (!currentTask) return;
+
+  document.getElementById("task-topic").textContent = currentTask.topic;
+  document.getElementById("task-title").textContent = currentTask.title;
+  document.getElementById("task-theory").innerHTML = currentTask.theory;
+  document.getElementById("task-description").innerHTML = currentTask.description;
+
+  const examplesEl = document.getElementById("task-examples");
+  examplesEl.innerHTML = currentTask.tests.slice(0, 2).map((t, idx) => `
+    <div class="example-card">
+      <strong>Пример ${idx + 1}</strong>
+      <div>Ввод:</div><pre>${escapeHtml(t.input || "(пусто)")}</pre>
+      <div>Вывод:</div><pre>${escapeHtml(t.expected)}</pre>
+    </div>
+  `).join("");
+
+  const savedCode = localStorage.getItem("py_code_" + currentTask.id);
+  editor.setValue(savedCode !== null ? savedCode : currentTask.starterCode);
+
+  document.getElementById("custom-input").value = currentTask.tests[0]?.input || "";
+  document.getElementById("output-area").innerHTML = `<div class="placeholder-text">Нажмите «Проверить на тестах», чтобы отправить решение.</div>`;
+
+  renderSidebar();
+}
+
+document.getElementById("btn-run").onclick = async () => {
+  const code = editor.getValue();
+  localStorage.setItem("py_code_" + currentTask.id, code);
+  const stdinText = document.getElementById("custom-input").value;
+  const outArea = document.getElementById("output-area");
+  outArea.innerHTML = "⏳ Выполнение...";
+  setButtonsEnabled(false);
+
+  const { stdout, error } = await executePython(code, stdinText);
+  if (isPythonReady) setButtonsEnabled(true);
+
+  if (error) {
+    outArea.innerHTML = `<div class="test-row test-fail"><strong>Ошибка выполнения:</strong><pre>${escapeHtml(error)}</pre></div>`;
+  } else {
+    outArea.innerHTML = `<div class="test-row test-pass"><strong>Результат вывода:</strong><pre>${escapeHtml(stdout || "(программа ничего не вывела)")}</pre></div>`;
+  }
+};
+
+document.getElementById("btn-check").onclick = async () => {
+  const code = editor.getValue();
+  localStorage.setItem("py_code_" + currentTask.id, code);
+  const outArea = document.getElementById("output-area");
+  outArea.innerHTML = "⏳ Проверка тестов...";
+  setButtonsEnabled(false);
+
+  let allPassed = true;
+  let html = "";
+
+  for (let i = 0; i < currentTask.tests.length; i++) {
+    const test = currentTask.tests[i];
+    const { stdout, error } = await executePython(code, test.input);
+
+    const actualClean = stdout.trim().replace(/\r\n/g, "\n");
+    const expectedClean = test.expected.trim().replace(/\r\n/g, "\n");
+
+    if (error) {
+      allPassed = false;
+      html += `
+        <div class="test-row test-fail">
+          <strong>❌ Тест #${i + 1}: Ошибка при выполнении</strong>
+          <pre>${escapeHtml(error)}</pre>
+        </div>`;
+      break;
+    } else if (actualClean === expectedClean) {
+      html += `<div class="test-row test-pass"><strong>✅ Тест #${i + 1}: Пройден</strong></div>`;
+    } else {
+      allPassed = false;
+      html += `
+        <div class="test-row test-fail">
+          <strong>❌ Тест #${i + 1}: Неверный ответ</strong>
+          <div class="test-details">
+            <div>Ввод:<pre>${escapeHtml(test.input)}</pre></div>
+            <div>Ваш вывод:<pre>${escapeHtml(actualClean || "(пусто)")}</pre></div>
+            <div>Ожидалось:<pre>${escapeHtml(expectedClean)}</pre></div>
+          </div>
+        </div>`;
+    }
+  }
+
+  if (isPythonReady) setButtonsEnabled(true);
+
+  if (allPassed) {
+    solvedTasks.add(currentTask.id);
+    localStorage.setItem("py_solved", JSON.stringify([...solvedTasks]));
+    renderSidebar();
+    updateProgressCounter();
+    html = `<div class="test-row test-pass"><strong>🎉 Отлично! Все тесты (${currentTask.tests.length}/${currentTask.tests.length}) пройдены!</strong></div>` + html;
+  }
+
+  outArea.innerHTML = html;
+};
+
+document.getElementById("btn-reset").onclick = () => {
+  if (!currentTask) return;
+  editor.setValue(currentTask.starterCode);
+  localStorage.removeItem("py_code_" + currentTask.id);
+};
+
+function updateProgressCounter() {
+  document.getElementById("progress-counter").textContent = `Решено: ${solvedTasks.size} / ${LESSONS.length}`;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, m => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[m]));
+}
