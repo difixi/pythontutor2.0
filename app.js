@@ -158,7 +158,7 @@ function selectTask(taskId) {
   `).join("");
 
   const savedCode = sessionStorage.getItem("py_code_" + currentTask.id);
-  editor.setValue(savedCode !== null ? savedCode : currentTask.starterCode);
+  editor.setValue(savedCode !== null ? savedCode : "");
 
   document.getElementById("custom-input").value = currentTask.tests[0]?.input || "";
   document.getElementById("output-area").innerHTML = `<div class="placeholder-text">Нажмите «Проверить на тестах», чтобы отправить решение.</div>`;
@@ -240,7 +240,7 @@ document.getElementById("btn-check").onclick = async () => {
 
 document.getElementById("btn-reset").onclick = () => {
   if (!currentTask) return;
-  editor.setValue(currentTask.starterCode);
+  editor.setValue("");
   sessionStorage.removeItem("py_code_" + currentTask.id);
 };
 
