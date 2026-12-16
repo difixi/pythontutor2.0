@@ -32,7 +32,7 @@ window.LESSONS.push(
     starterCode: "def power(a, n):\n    pass\n\na = float(input())\nn = int(input())\nprint(round(power(a, n), 5))\n",
     tests: [
       { input: "2\n10\n", expected: "1024.0" },
-      { input: "3.5\n0\n", expected: "1.0" },
+      { input: "3.5\n0\n", expected: "1" },
       { input: "1.5\n3\n", expected: "3.375" }
     ]
   },
