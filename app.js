@@ -255,29 +255,14 @@ function escapeHtml(str) {
 }
 // === АНТИЧИТ, ПИН-КОД УЧИТЕЛЯ И ЭКСПОРТ ОТЧЁТА ===
 const TEACHER_PIN_HASH = "1500a7f119193d2d23040f384bfcfd7e23517a6cc0f8dab138a36fba8c39c45e";
+let cheatCount = 0;
+const cheatLog = [];
 
 async function checkTeacherPin(pin) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("pytutor_salt_" + pin));
   const hash = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
   return hash === TEACHER_PIN_HASH;
 }
-
-// Проверка ПИН-кода при нажатии на счётчик нарушений
-document.addEventListener("DOMContentLoaded", () => {
-  const counterEl = document.getElementById("cheat-counter");
-  if (counterEl) {
-    counterEl.onclick = async () => {
-      const enteredPin = prompt("Введите ПИН-код учителя для доступа к журналу и отчёту:");
-      if (enteredPin === null) return;
-      if (await checkTeacherPin(enteredPin)) {
-        showCheatLogModal();
-      } else {
-        alert("❌ Неверный ПИН-код!");
-      }
-    };
-  }
-let cheatCount = 0;
-const cheatLog = [];
 
 function registerCheat(reason) {
   cheatCount++;
@@ -301,6 +286,21 @@ function registerCheat(reason) {
   setTimeout(() => banner.remove(), 5000);
 }
 
+// Проверка ПИН-кода при нажатии на счётчик нарушений
+document.addEventListener("DOMContentLoaded", () => {
+  const counterEl = document.getElementById("cheat-counter");
+  if (counterEl) {
+    counterEl.onclick = async () => {
+      const enteredPin = prompt("Введите ПИН-код учителя для доступа к журналу и отчёту:");
+      if (enteredPin === null) return;
+      if (await checkTeacherPin(enteredPin)) {
+        showCheatLogModal();
+      } else {
+        alert("❌ Неверный ПИН-код!");
+      }
+    };
+  }
+});
 
 // Скачивание текстового отчёта для учителя
 function downloadStudentReport() {
@@ -401,3 +401,4 @@ document.addEventListener("paste", (e) => {
   e.preventDefault();
   registerCheat("Вставка готового кода из буфера запрещена.");
 });
+
