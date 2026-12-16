@@ -235,4 +235,50 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   from { opacity: 0; transform: translateY(-10px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* Модальное окно журнала нарушений */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+}
+.modal-box {
+  background: #fff;
+  border-radius: 10px;
+  padding: 20px;
+  width: 90%;
+  max-width: 520px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+}
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+.modal-header h3 { margin: 0; color: #dc2626; }
+.log-list {
+  overflow-y: auto;
+  flex: 1;
+  font-size: 0.9rem;
+}
+.log-item {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  gap: 10px;
+}
+.log-time {
+  font-family: monospace;
+  color: var(--muted);
+  flex-shrink: 0;
+}
 
