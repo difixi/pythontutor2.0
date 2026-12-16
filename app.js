@@ -253,7 +253,29 @@ function escapeHtml(str) {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[m]));
 }
-// === АНТИЧИТ: ОТСЛЕЖИВАНИЕ И ЖУРНАЛ НАРУШЕНИЙ ===
+// === АНТИЧИТ, ПИН-КОД УЧИТЕЛЯ И ЭКСПОРТ ОТЧЁТА ===
+const TEACHER_PIN_HASH = "1500a7f119193d2d23040f384bfcfd7e23517a6cc0f8dab138a36fba8c39c45e";
+
+async function checkTeacherPin(pin) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("pytutor_salt_" + pin));
+  const hash = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  return hash === TEACHER_PIN_HASH;
+}
+
+// Проверка ПИН-кода при нажатии на счётчик нарушений
+document.addEventListener("DOMContentLoaded", () => {
+  const counterEl = document.getElementById("cheat-counter");
+  if (counterEl) {
+    counterEl.onclick = async () => {
+      const enteredPin = prompt("Введите ПИН-код учителя для доступа к журналу и отчёту:");
+      if (enteredPin === null) return;
+      if (await checkTeacherPin(enteredPin)) {
+        showCheatLogModal();
+      } else {
+        alert("❌ Неверный ПИН-код!");
+      }
+    };
+  }
 let cheatCount = 0;
 const cheatLog = [];
 
@@ -279,14 +301,48 @@ function registerCheat(reason) {
   setTimeout(() => banner.remove(), 5000);
 }
 
-// Открытие журнала нарушений по клику на счётчик в шапке
-document.addEventListener("DOMContentLoaded", () => {
-  const counterEl = document.getElementById("cheat-counter");
-  if (counterEl) {
-    counterEl.onclick = showCheatLogModal;
-  }
-});
 
+// Скачивание текстового отчёта для учителя
+function downloadStudentReport() {
+  const studentName = prompt("Введите Фамилию и Имя ученика (или класс):", "Ученик") || "Ученик";
+  const now = new Date().toLocaleString("ru-RU");
+
+  const solvedList = LESSONS
+    .filter(t => solvedTasks.has(t.id))
+    .map((t, i) => `  ${i + 1}. [${t.topic}] ${t.title}`)
+    .join("\n") || "  Нет решённых задач";
+
+  const logList = cheatLog.length === 0
+    ? "  Нарушений не зафиксировано."
+    : cheatLog.map((item, i) => `  ${i + 1}. [${item.time}] Задача «${item.task}»: ${item.reason}`).join("\n");
+
+  const reportText = [
+    "==========================================",
+    "ОТЧЁТ О ПРОХОЖДЕНИИ ТРЕНАЖЁРА PYTHON",
+    "==========================================",
+    `Ученик: ${studentName}`,
+    `Дата и время выгрузки: ${now}`,
+    `Итог: решено ${solvedTasks.size} из ${LESSONS.length} задач`,
+    `Зафиксировано нарушений: ${cheatCount}`,
+    "",
+    "--- РЕШЁННЫЕ ЗАДАЧИ ---",
+    solvedList,
+    "",
+    "--- ЖУРНАЛ НАРУШЕНИЙ ---",
+    logList,
+    "=========================================="
+  ].join("\n");
+
+  const blob = new Blob([reportText], { type: "text/plain;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  const safeName = studentName.replace(/[^a-zA-Zа-яА-Я0-9_-]/g, "_");
+  link.download = `Otchet_${safeName}.txt`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+// Модальное окно учителя
 function showCheatLogModal() {
   const overlay = document.createElement("div");
   overlay.className = "modal-overlay";
@@ -305,15 +361,22 @@ function showCheatLogModal() {
   overlay.innerHTML = `
     <div class="modal-box">
       <div class="modal-header">
-        <h3>📋 Журнал нарушений (${cheatCount})</h3>
+        <h3>📋 Панель учителя (Нарушений: ${cheatCount})</h3>
         <button id="close-log-btn" class="btn-secondary">Закрыть</button>
       </div>
+      <div style="margin-bottom: 12px; font-size: 0.92rem;">
+        <strong>Прогресс ученика:</strong> решено ${solvedTasks.size} из ${LESSONS.length} задач.
+      </div>
       <div class="log-list">${itemsHtml}</div>
+      <div style="margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end;">
+        <button id="export-report-btn" class="btn-primary">💾 Скачать отчёт ученика (.txt)</button>
+      </div>
     </div>
   `;
 
   document.body.appendChild(overlay);
   overlay.querySelector("#close-log-btn").onclick = () => overlay.remove();
+  overlay.querySelector("#export-report-btn").onclick = downloadStudentReport;
   overlay.onclick = (e) => {
     if (e.target === overlay) overlay.remove();
   };
