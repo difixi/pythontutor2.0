@@ -1,6 +1,6 @@
 let editor = null;
 let currentTask = null;
-let solvedTasks = new Set(JSON.parse(localStorage.getItem("py_solved") || "[]"));
+let solvedTasks = new Set(JSON.parse(sessionStorage.getItem("py_solved") || "[]"));
 
 let worker = null;
 let isPythonReady = false;
@@ -151,7 +151,7 @@ function selectTask(taskId) {
     </div>
   `).join("");
 
-  const savedCode = localStorage.getItem("py_code_" + currentTask.id);
+  const savedCode = sessionStorage.getItem("py_code_" + currentTask.id);
   editor.setValue(savedCode !== null ? savedCode : currentTask.starterCode);
 
   document.getElementById("custom-input").value = currentTask.tests[0]?.input || "";
@@ -162,7 +162,7 @@ function selectTask(taskId) {
 
 document.getElementById("btn-run").onclick = async () => {
   const code = editor.getValue();
-  localStorage.setItem("py_code_" + currentTask.id, code);
+  sessionStorage.setItem("py_code_" + currentTask.id, code);
   const stdinText = document.getElementById("custom-input").value;
   const outArea = document.getElementById("output-area");
   outArea.innerHTML = "⏳ Выполнение...";
@@ -180,7 +180,7 @@ document.getElementById("btn-run").onclick = async () => {
 
 document.getElementById("btn-check").onclick = async () => {
   const code = editor.getValue();
-  localStorage.setItem("py_code_" + currentTask.id, code);
+ sessionStorage.setItem("py_solved", JSON.stringify([...solvedTasks]));
   const outArea = document.getElementById("output-area");
   outArea.innerHTML = "⏳ Проверка тестов...";
   setButtonsEnabled(false);
@@ -235,7 +235,7 @@ document.getElementById("btn-check").onclick = async () => {
 document.getElementById("btn-reset").onclick = () => {
   if (!currentTask) return;
   editor.setValue(currentTask.starterCode);
-  localStorage.removeItem("py_code_" + currentTask.id);
+  sessionStorage.removeItem("py_code_" + currentTask.id);
 };
 
 function updateProgressCounter() {
