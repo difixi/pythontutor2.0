@@ -96,6 +96,12 @@ document.addEventListener("DOMContentLoaded", () => {
         Tab: (cm) => cm.replaceSelection("    ", "end")
       }
     });
+    editor.on("beforeChange", (cm, change) => {
+      if (change.origin === "paste") {
+        change.cancel();
+        registerCheat("Вставка кода в редактор заблокирована.");
+      }
+    });
 
     renderSidebar();
     if (LESSONS.length > 0) selectTask(LESSONS[0].id);
@@ -247,3 +253,43 @@ function escapeHtml(str) {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[m]));
 }
+// === АНТИЧИТ: ОТСЛЕЖИВАНИЕ НАРУШЕНИЙ ===
+let cheatCount = 0;
+
+function registerCheat(reason) {
+  cheatCount++;
+  const counterEl = document.getElementById("cheat-counter");
+  if (counterEl) {
+    counterEl.textContent = `⚠️ Нарушений: ${cheatCount}`;
+  }
+
+  const oldBanner = document.querySelector(".cheat-banner");
+  if (oldBanner) oldBanner.remove();
+
+  const banner = document.createElement("div");
+  banner.className = "cheat-banner";
+  banner.innerHTML = `🚨 Зафиксировано списывание!<br><small>${reason}</small>`;
+  document.body.appendChild(banner);
+
+  setTimeout(() => banner.remove(), 5000);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    registerCheat("Вы покинули вкладку с тренажёром.");
+  }
+});
+
+window.addEventListener("blur", () => {
+  registerCheat("Окно тренажёра потеряло фокус.");
+});
+
+document.addEventListener("copy", (e) => {
+  e.preventDefault();
+  registerCheat("Копирование материалов со страницы запрещено.");
+});
+
+document.addEventListener("paste", (e) => {
+  e.preventDefault();
+  registerCheat("Вставка готового кода из буфера запрещена.");
+});
