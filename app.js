@@ -253,11 +253,16 @@ function escapeHtml(str) {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[m]));
 }
-// === АНТИЧИТ: ОТСЛЕЖИВАНИЕ НАРУШЕНИЙ ===
+// === АНТИЧИТ: ОТСЛЕЖИВАНИЕ И ЖУРНАЛ НАРУШЕНИЙ ===
 let cheatCount = 0;
+const cheatLog = [];
 
 function registerCheat(reason) {
   cheatCount++;
+  const timeStr = new Date().toLocaleTimeString("ru-RU");
+  const taskName = currentTask ? currentTask.title : "Не выбрана";
+  cheatLog.push({ time: timeStr, task: taskName, reason });
+
   const counterEl = document.getElementById("cheat-counter");
   if (counterEl) {
     counterEl.textContent = `⚠️ Нарушений: ${cheatCount}`;
@@ -272,6 +277,46 @@ function registerCheat(reason) {
   document.body.appendChild(banner);
 
   setTimeout(() => banner.remove(), 5000);
+}
+
+// Открытие журнала нарушений по клику на счётчик в шапке
+document.addEventListener("DOMContentLoaded", () => {
+  const counterEl = document.getElementById("cheat-counter");
+  if (counterEl) {
+    counterEl.onclick = showCheatLogModal;
+  }
+});
+
+function showCheatLogModal() {
+  const overlay = document.createElement("div");
+  overlay.className = "modal-overlay";
+
+  const itemsHtml = cheatLog.length === 0
+    ? `<p style="color: #16a34a; font-weight: 600;">✅ Нарушений за текущую сессию не зафиксировано.</p>`
+    : cheatLog.map((item, idx) => `
+        <div class="log-item">
+          <span class="log-time">[${item.time}]</span>
+          <div>
+            <strong>#${idx + 1} (${escapeHtml(item.task)}):</strong> ${escapeHtml(item.reason)}
+          </div>
+        </div>
+      `).join("");
+
+  overlay.innerHTML = `
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>📋 Журнал нарушений (${cheatCount})</h3>
+        <button id="close-log-btn" class="btn-secondary">Закрыть</button>
+      </div>
+      <div class="log-list">${itemsHtml}</div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+  overlay.querySelector("#close-log-btn").onclick = () => overlay.remove();
+  overlay.onclick = (e) => {
+    if (e.target === overlay) overlay.remove();
+  };
 }
 
 document.addEventListener("visibilitychange", () => {
