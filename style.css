@@ -203,3 +203,36 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 1000px) {
   .layout { grid-template-columns: 1fr; overflow-y: auto; height: auto; }
 }
+/* Запрет выделения текста условия */
+.content-pane {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Баннер нарушения */
+.cheat-banner {
+  position: fixed;
+  top: 60px;
+  right: 20px;
+  background: #dc2626;
+  color: #fff;
+  padding: 14px 18px;
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(220, 38, 38, 0.4);
+  z-index: 9999;
+  font-weight: 600;
+  max-width: 340px;
+  animation: fadeIn 0.2s ease-out;
+}
+.cheat-counter {
+  background: #991b1b;
+  color: #fecaca;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
