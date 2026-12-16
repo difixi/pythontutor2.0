@@ -79,23 +79,33 @@ function executePython(userCode, stdinText) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  editor = CodeMirror.fromTextArea(document.getElementById("code-editor"), {
-    mode: "python",
-    theme: "dracula",
-    lineNumbers: true,
-    indentUnit: 4,
-    tabSize: 4,
-    indentWithTabs: false,
-    extraKeys: {
-      Tab: (cm) => cm.replaceSelection("    ", "end")
+  const initApp = () => {
+    if (typeof CodeMirror === "undefined") {
+      setTimeout(initApp, 50);
+      return;
     }
-  });
 
-  renderSidebar();
-  if (LESSONS.length > 0) selectTask(LESSONS[0].id);
-  updateProgressCounter();
-  startWorker();
+    editor = CodeMirror.fromTextArea(document.getElementById("code-editor"), {
+      mode: "python",
+      theme: "dracula",
+      lineNumbers: true,
+      indentUnit: 4,
+      tabSize: 4,
+      indentWithTabs: false,
+      extraKeys: {
+        Tab: (cm) => cm.replaceSelection("    ", "end")
+      }
+    });
+
+    renderSidebar();
+    if (LESSONS.length > 0) selectTask(LESSONS[0].id);
+    updateProgressCounter();
+    startWorker();
+  };
+
+  initApp();
 });
+
 
 function renderSidebar() {
   const sidebar = document.getElementById("sidebar");
