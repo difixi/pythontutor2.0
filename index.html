@@ -5,11 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ПитонТренажёр — задачи по Python с проверкой</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="https://cloudflare.com">
-  <link rel="stylesheet" href="https://cloudflare.com">
-  <script src="https://cloudflare.com"></script>
-  <script src="https://cloudflare.com"></script>
+  <script>
+    (function() {
+      const host = "https://cdnjs." + "https://cloudflare.com";
+      [host + "/codemirror.min.css", host + "/theme/dracula.min.css"].forEach(href => {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = href;
+        document.head.appendChild(link);
+      });
+      const s1 = document.createElement("script");
+      s1.src = host + "/codemirror.min.js";
+      s1.onload = () => {
+        const s2 = document.createElement("script");
+        s2.src = host + "/mode/python/python.min.js";
+        document.head.appendChild(s2);
+      };
+      document.head.appendChild(s1);
+    })();
+  </script>
 </head>
+
 
 <body>
   <header class="topbar">
