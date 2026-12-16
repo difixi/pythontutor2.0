@@ -286,21 +286,54 @@ function registerCheat(reason) {
   setTimeout(() => banner.remove(), 5000);
 }
 
-// Проверка ПИН-кода при нажатии на счётчик нарушений
+// Проверка ПИН-кода при нажатии на счётчик нарушений (с маскировкой ввода)
 document.addEventListener("DOMContentLoaded", () => {
   const counterEl = document.getElementById("cheat-counter");
   if (counterEl) {
-    counterEl.onclick = async () => {
-      const enteredPin = prompt("Введите ПИН-код учителя для доступа к журналу и отчёту:");
-      if (enteredPin === null) return;
-      if (await checkTeacherPin(enteredPin)) {
-        showCheatLogModal();
-      } else {
-        alert("❌ Неверный ПИН-код!");
-      }
+    counterEl.onclick = () => {
+      const overlay = document.createElement("div");
+      overlay.className = "modal-overlay";
+      overlay.innerHTML = `
+        <div class="modal-box" style="max-width: 340px;">
+          <div class="modal-header">
+            <h3 style="color: var(--text);">🔒 Вход для учителя</h3>
+            <button id="pin-cancel-btn" class="btn-secondary" style="padding: 4px 10px;">✕</button>
+          </div>
+          <p style="margin: 0 0 10px; font-size: 0.9rem; color: var(--muted);">Введите ПИН-код для доступа к журналу и отчёту:</p>
+          <input type="password" id="teacher-pin-input" placeholder="••••" autocomplete="off"
+            style="width: 100%; padding: 10px; font-size: 1.2rem; letter-spacing: 4px; text-align: center; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 12px;">
+          <div id="pin-error-msg" style="color: var(--error); font-size: 0.85rem; margin-bottom: 10px; display: none;">❌ Неверный ПИН-код</div>
+          <button id="pin-submit-btn" class="btn-primary" style="width: 100%;">Открыть панель</button>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+
+      const inputEl = overlay.querySelector("#teacher-pin-input");
+      const errorEl = overlay.querySelector("#pin-error-msg");
+      inputEl.focus();
+
+      const submitPin = async () => {
+        if (await checkTeacherPin(inputEl.value)) {
+          overlay.remove();
+          showCheatLogModal();
+        } else {
+          errorEl.style.display = "block";
+          inputEl.value = "";
+          inputEl.focus();
+        }
+      };
+
+      overlay.querySelector("#pin-submit-btn").onclick = submitPin;
+      overlay.querySelector("#pin-cancel-btn").onclick = () => overlay.remove();
+      overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+      inputEl.onkeydown = (e) => {
+        if (e.key === "Enter") submitPin();
+        if (e.key === "Escape") overlay.remove();
+      };
     };
   }
 });
+
 
 // Скачивание текстового отчёта для учителя
 function downloadStudentReport() {
