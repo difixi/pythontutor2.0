@@ -1,32 +1,33 @@
 let editor = null;
 let currentTask = null;
 let solvedTasks = new Set(JSON.parse(sessionStorage.getItem("py_solved") || "[]"));
+const openTopics = new Set();
 
 let worker = null;
 let isPythonReady = false;
 let taskCounter = 0;
 const pendingCallbacks = new Map();
-const TIMEOUT_MS = 3000; // Лимит времени на 1 запуск: 3 секунды
+const TIMEOUT_MS = 3000;
+
+const SVG_CHEVRON = `<svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+const SVG_CHECK = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 
 function setButtonsEnabled(enabled) {
   document.getElementById("btn-run").disabled = !enabled;
   document.getElementById("btn-check").disabled = !enabled;
 }
 
-function updateStatus(text, className) {
+function updateStatus(text, isReady) {
   const statusEl = document.getElementById("pyodide-status");
-  statusEl.textContent = text;
-  statusEl.className = className;
+  statusEl.className = isReady ? "status-pill status-ready" : "status-pill status-loading";
+  statusEl.querySelector(".status-text").textContent = text;
 }
 
-// Запуск / перезапуск Web Worker
 function startWorker() {
-  if (worker) {
-    worker.terminate();
-  }
+  if (worker) worker.terminate();
   isPythonReady = false;
   setButtonsEnabled(false);
-  updateStatus("⏳ Загрузка Python...", "status-loading");
+  updateStatus("Загрузка среды...", false);
 
   worker = new Worker("worker.js");
 
@@ -35,9 +36,9 @@ function startWorker() {
     if (msg.type === "ready") {
       isPythonReady = true;
       setButtonsEnabled(true);
-      updateStatus("🟢 Python готов", "status-ready");
+      updateStatus("Python готов", true);
     } else if (msg.type === "init_error") {
-      updateStatus("🔴 Ошибка загрузки Python", "status-loading");
+      updateStatus("Ошибка загрузки", false);
       console.error(msg.error);
     } else if (msg.type === "result") {
       const cb = pendingCallbacks.get(msg.id);
@@ -49,21 +50,20 @@ function startWorker() {
   };
 }
 
-// Выполнение кода с защитой от бесконечного цикла
 function executePython(userCode, stdinText) {
   return new Promise((resolve) => {
     if (!isPythonReady) {
-      resolve({ stdout: "", error: "Интерпретатор ещё загружается. Подождите пару секунд." });
+      resolve({ stdout: "", error: "Интерпретатор ещё загружается. Подождите несколько секунд." });
       return;
     }
 
     const id = ++taskCounter;
     const timer = setTimeout(() => {
       pendingCallbacks.delete(id);
-      startWorker(); // Убиваем зависший поток и поднимаем чистый
+      startWorker();
       resolve({
         stdout: "",
-        error: "⏱ Превышено время выполнения (3 сек). Вероятно, в коде бесконечный цикл (например, while True)."
+        error: "Превышено время выполнения (3 сек). Проверьте программу на наличие бесконечного цикла."
       });
     }, TIMEOUT_MS);
 
@@ -96,6 +96,7 @@ document.addEventListener("DOMContentLoaded", () => {
         Tab: (cm) => cm.replaceSelection("    ", "end")
       }
     });
+
     editor.on("beforeChange", (cm, change) => {
       if (change.origin === "paste") {
         change.cancel();
@@ -112,29 +113,56 @@ document.addEventListener("DOMContentLoaded", () => {
   initApp();
 });
 
-
 function renderSidebar() {
   const sidebar = document.getElementById("sidebar");
   sidebar.innerHTML = "";
 
   const topics = [...new Set(LESSONS.map(l => l.topic))];
   topics.forEach(topic => {
-    const group = document.createElement("div");
-    group.className = "topic-group";
-    group.innerHTML = `<div class="topic-title">${topic}</div>`;
+    const tasksInTopic = LESSONS.filter(l => l.topic === topic);
+    const solvedInTopic = tasksInTopic.filter(t => solvedTasks.has(t.id)).length;
+    const hasCurrentTask = tasksInTopic.some(t => t.id === currentTask?.id);
 
-    LESSONS.filter(l => l.topic === topic).forEach(task => {
+    if (hasCurrentTask) openTopics.add(topic);
+
+    const group = document.createElement("details");
+    group.className = "topic-group";
+    if (openTopics.has(topic)) group.open = true;
+
+    group.ontoggle = () => {
+      if (group.open) openTopics.add(topic);
+      else openTopics.delete(topic);
+    };
+
+    const summary = document.createElement("summary");
+    summary.className = "topic-title";
+    const isTopicDone = solvedInTopic === tasksInTopic.length && tasksInTopic.length > 0;
+    summary.innerHTML = `
+      <span class="topic-title-left">${SVG_CHEVRON}<span>${topic}</span></span>
+      <span class="topic-progress ${isTopicDone ? "done" : ""}">${solvedInTopic}/${tasksInTopic.length}</span>
+    `;
+    group.appendChild(summary);
+
+    const tasksWrap = document.createElement("div");
+    tasksWrap.className = "topic-tasks-wrap";
+
+    tasksInTopic.forEach(task => {
       const item = document.createElement("div");
       item.className = "task-item" + (currentTask?.id === task.id ? " active" : "");
       item.dataset.id = task.id;
       const isSolved = solvedTasks.has(task.id);
       item.innerHTML = `
-        <span>${isSolved ? "✅" : "⚪"} ${task.title}</span>
+        <span class="task-item-left">
+          <span class="status-circle ${isSolved ? "solved" : ""}">${isSolved ? SVG_CHECK : ""}</span>
+          <span class="task-item-title">${task.title}</span>
+        </span>
         <span class="badge-diff">${task.level}</span>
       `;
       item.onclick = () => selectTask(task.id);
-      group.appendChild(item);
+      tasksWrap.appendChild(item);
     });
+
+    group.appendChild(tasksWrap);
     sidebar.appendChild(group);
   });
 }
@@ -151,44 +179,43 @@ function selectTask(taskId) {
   const examplesEl = document.getElementById("task-examples");
   examplesEl.innerHTML = currentTask.tests.slice(0, 2).map((t, idx) => `
     <div class="example-card">
-      <strong>Пример ${idx + 1}</strong>
-      <div>Ввод:</div><pre>${escapeHtml(t.input || "(пусто)")}</pre>
-      <div>Вывод:</div><pre>${escapeHtml(t.expected)}</pre>
+      <div class="example-card-title">Пример ${idx + 1}</div>
+      <div class="example-label">Ввод:</div><pre>${escapeHtml(t.input || "(пусто)")}</pre>
+      <div class="example-label">Вывод:</div><pre>${escapeHtml(t.expected)}</pre>
     </div>
   `).join("");
 
   const savedCode = sessionStorage.getItem("py_code_" + currentTask.id);
-  editor.setValue(savedCode !== null ? savedCode : "");
+  editor.setValue(savedCode !== null ? savedCode : currentTask.starterCode);
 
   document.getElementById("custom-input").value = currentTask.tests[0]?.input || "";
-  document.getElementById("output-area").innerHTML = `<div class="placeholder-text">Нажмите «Проверить на тестах», чтобы отправить решение.</div>`;
+  document.getElementById("output-area").innerHTML = `<div class="placeholder-text">Нажмите «Проверить решение», чтобы прогнать код по тестам.</div>`;
 
   renderSidebar();
 }
-
 document.getElementById("btn-run").onclick = async () => {
   const code = editor.getValue();
   sessionStorage.setItem("py_code_" + currentTask.id, code);
   const stdinText = document.getElementById("custom-input").value;
   const outArea = document.getElementById("output-area");
-  outArea.innerHTML = "⏳ Выполнение...";
+  outArea.innerHTML = `<div class="placeholder-text">Выполнение программы...</div>`;
   setButtonsEnabled(false);
 
   const { stdout, error } = await executePython(code, stdinText);
   if (isPythonReady) setButtonsEnabled(true);
 
   if (error) {
-    outArea.innerHTML = `<div class="test-row test-fail"><strong>Ошибка выполнения:</strong><pre>${escapeHtml(error)}</pre></div>`;
+    outArea.innerHTML = `<div class="test-row test-fail"><strong>Ошибка выполнения</strong><pre>${escapeHtml(error)}</pre></div>`;
   } else {
-    outArea.innerHTML = `<div class="test-row test-pass"><strong>Результат вывода:</strong><pre>${escapeHtml(stdout || "(программа ничего не вывела)")}</pre></div>`;
+    outArea.innerHTML = `<div class="test-row test-pass"><strong>Вывод программы</strong><pre>${escapeHtml(stdout || "(программа ничего не вывела)")}</pre></div>`;
   }
 };
 
 document.getElementById("btn-check").onclick = async () => {
   const code = editor.getValue();
- sessionStorage.setItem("py_solved", JSON.stringify([...solvedTasks]));
+  sessionStorage.setItem("py_code_" + currentTask.id, code);
   const outArea = document.getElementById("output-area");
-  outArea.innerHTML = "⏳ Проверка тестов...";
+  outArea.innerHTML = `<div class="placeholder-text">Проверка на тестах...</div>`;
   setButtonsEnabled(false);
 
   let allPassed = true;
@@ -205,17 +232,17 @@ document.getElementById("btn-check").onclick = async () => {
       allPassed = false;
       html += `
         <div class="test-row test-fail">
-          <strong>❌ Тест #${i + 1}: Ошибка при выполнении</strong>
+          <strong>Тест ${i + 1} — Ошибка при выполнении</strong>
           <pre>${escapeHtml(error)}</pre>
         </div>`;
       break;
     } else if (actualClean === expectedClean) {
-      html += `<div class="test-row test-pass"><strong>✅ Тест #${i + 1}: Пройден</strong></div>`;
+      html += `<div class="test-row test-pass"><strong>Тест ${i + 1} — Пройден</strong></div>`;
     } else {
       allPassed = false;
       html += `
         <div class="test-row test-fail">
-          <strong>❌ Тест #${i + 1}: Неверный ответ</strong>
+          <strong>Тест ${i + 1} — Неверный ответ</strong>
           <div class="test-details">
             <div>Ввод:<pre>${escapeHtml(test.input)}</pre></div>
             <div>Ваш вывод:<pre>${escapeHtml(actualClean || "(пусто)")}</pre></div>
@@ -229,10 +256,10 @@ document.getElementById("btn-check").onclick = async () => {
 
   if (allPassed) {
     solvedTasks.add(currentTask.id);
-    localStorage.setItem("py_solved", JSON.stringify([...solvedTasks]));
+    sessionStorage.setItem("py_solved", JSON.stringify([...solvedTasks]));
     renderSidebar();
     updateProgressCounter();
-    html = `<div class="test-row test-pass"><strong>🎉 Отлично! Все тесты (${currentTask.tests.length}/${currentTask.tests.length}) пройдены!</strong></div>` + html;
+    html = `<div class="test-row test-pass"><strong>Задача решена. Пройдено тестов: ${currentTask.tests.length} из ${currentTask.tests.length}.</strong></div>` + html;
   }
 
   outArea.innerHTML = html;
@@ -240,12 +267,16 @@ document.getElementById("btn-check").onclick = async () => {
 
 document.getElementById("btn-reset").onclick = () => {
   if (!currentTask) return;
-  editor.setValue("");
+  editor.setValue(currentTask.starterCode);
   sessionStorage.removeItem("py_code_" + currentTask.id);
 };
 
 function updateProgressCounter() {
-  document.getElementById("progress-counter").textContent = `Решено: ${solvedTasks.size} / ${LESSONS.length}`;
+  const total = LESSONS.length;
+  const solved = solvedTasks.size;
+  document.getElementById("progress-counter").textContent = `${solved} / ${total}`;
+  const pct = total > 0 ? Math.round((solved / total) * 100) : 0;
+  document.getElementById("progress-fill").style.width = `${pct}%`;
 }
 
 function escapeHtml(str) {
@@ -253,7 +284,8 @@ function escapeHtml(str) {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[m]));
 }
-// === АНТИЧИТ, ПИН-КОД УЧИТЕЛЯ И ЭКСПОРТ ОТЧЁТА ===
+
+// Контроль академической честности и панель преподавателя
 const TEACHER_PIN_HASH = "1500a7f119193d2d23040f384bfcfd7e23517a6cc0f8dab138a36fba8c39c45e";
 let cheatCount = 0;
 const cheatLog = [];
@@ -272,7 +304,8 @@ function registerCheat(reason) {
 
   const counterEl = document.getElementById("cheat-counter");
   if (counterEl) {
-    counterEl.textContent = `⚠️ Нарушений: ${cheatCount}`;
+    counterEl.classList.add("has-violations");
+    counterEl.querySelector("span").textContent = `Нарушений: ${cheatCount}`;
   }
 
   const oldBanner = document.querySelector(".cheat-banner");
@@ -280,13 +313,11 @@ function registerCheat(reason) {
 
   const banner = document.createElement("div");
   banner.className = "cheat-banner";
-  banner.innerHTML = `🚨 Зафиксировано списывание!<br><small>${reason}</small>`;
+  banner.innerHTML = `<div class="cheat-banner-title">Зафиксировано нарушение</div><div>${escapeHtml(reason)}</div>`;
   document.body.appendChild(banner);
 
-  setTimeout(() => banner.remove(), 5000);
+  setTimeout(() => banner.remove(), 4500);
 }
-
-// Проверка ПИН-кода при нажатии на счётчик нарушений (с маскировкой ввода)
 document.addEventListener("DOMContentLoaded", () => {
   const counterEl = document.getElementById("cheat-counter");
   if (counterEl) {
@@ -296,14 +327,14 @@ document.addEventListener("DOMContentLoaded", () => {
       overlay.innerHTML = `
         <div class="modal-box" style="max-width: 340px;">
           <div class="modal-header">
-            <h3 style="color: var(--text);">🔒 Вход для учителя</h3>
-            <button id="pin-cancel-btn" class="btn-secondary" style="padding: 4px 10px;">✕</button>
+            <h3>Доступ для преподавателя</h3>
+            <button id="pin-cancel-btn" class="btn-ghost" type="button">Закрыть</button>
           </div>
-          <p style="margin: 0 0 10px; font-size: 0.9rem; color: var(--muted);">Введите ПИН-код для доступа к журналу и отчёту:</p>
+          <p style="margin: 0 0 10px; font-size: 0.88rem; color: var(--text-secondary);">Введите ПИН-код для просмотра журнала и выгрузки отчёта:</p>
           <input type="password" id="teacher-pin-input" placeholder="••••" autocomplete="off"
-            style="width: 100%; padding: 10px; font-size: 1.2rem; letter-spacing: 4px; text-align: center; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 12px;">
-          <div id="pin-error-msg" style="color: var(--error); font-size: 0.85rem; margin-bottom: 10px; display: none;">❌ Неверный ПИН-код</div>
-          <button id="pin-submit-btn" class="btn-primary" style="width: 100%;">Открыть панель</button>
+            style="width: 100%; padding: 9px; font-size: 1.15rem; letter-spacing: 4px; text-align: center; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px;">
+          <div id="pin-error-msg" style="color: var(--error); font-size: 0.82rem; margin-bottom: 10px; display: none;">Неверный ПИН-код</div>
+          <button id="pin-submit-btn" class="btn-primary" type="button" style="width: 100%;">Войти</button>
         </div>
       `;
       document.body.appendChild(overlay);
@@ -334,10 +365,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
-
-// Скачивание текстового отчёта для учителя
-function downloadStudentReport() {
-  const studentName = prompt("Введите Фамилию и Имя ученика (или класс):", "Ученик") || "Ученик";
+function downloadStudentReport(studentName) {
+  const cleanName = (studentName || "Ученик").trim() || "Ученик";
   const now = new Date().toLocaleString("ru-RU");
 
   const solvedList = LESSONS
@@ -351,17 +380,17 @@ function downloadStudentReport() {
 
   const reportText = [
     "==========================================",
-    "ОТЧЁТ О ПРОХОЖДЕНИИ ТРЕНАЖЁРА PYTHON",
+    "ОТЧЁТ О ПРОХОЖДЕНИИ ПРАКТИКУМА PYTHON",
     "==========================================",
-    `Ученик: ${studentName}`,
+    `Ученик: ${cleanName}`,
     `Дата и время выгрузки: ${now}`,
-    `Итог: решено ${solvedTasks.size} из ${LESSONS.length} задач`,
+    `Результат: решено ${solvedTasks.size} из ${LESSONS.length} задач`,
     `Зафиксировано нарушений: ${cheatCount}`,
     "",
     "--- РЕШЁННЫЕ ЗАДАЧИ ---",
     solvedList,
     "",
-    "--- ЖУРНАЛ НАРУШЕНИЙ ---",
+    "--- ЖУРНАЛ КОНТРОЛЯ ---",
     logList,
     "=========================================="
   ].join("\n");
@@ -369,19 +398,18 @@ function downloadStudentReport() {
   const blob = new Blob([reportText], { type: "text/plain;charset=utf-8" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  const safeName = studentName.replace(/[^a-zA-Zа-яА-Я0-9_-]/g, "_");
+  const safeName = cleanName.replace(/[^a-zA-Zа-яА-Я0-9_-]/g, "_");
   link.download = `Otchet_${safeName}.txt`;
   link.click();
   URL.revokeObjectURL(link.href);
 }
 
-// Модальное окно учителя
 function showCheatLogModal() {
   const overlay = document.createElement("div");
   overlay.className = "modal-overlay";
 
   const itemsHtml = cheatLog.length === 0
-    ? `<p style="color: #16a34a; font-weight: 600;">✅ Нарушений за текущую сессию не зафиксировано.</p>`
+    ? `<p style="color: var(--success); font-weight: 500; margin: 4px 0;">Нарушений за текущую сессию не зафиксировано.</p>`
     : cheatLog.map((item, idx) => `
         <div class="log-item">
           <span class="log-time">[${item.time}]</span>
@@ -394,22 +422,27 @@ function showCheatLogModal() {
   overlay.innerHTML = `
     <div class="modal-box">
       <div class="modal-header">
-        <h3>📋 Панель учителя (Нарушений: ${cheatCount})</h3>
-        <button id="close-log-btn" class="btn-secondary">Закрыть</button>
+        <h3>Журнал контроля (нарушений: ${cheatCount})</h3>
+        <button id="close-log-btn" class="btn-ghost" type="button">Закрыть</button>
       </div>
-      <div style="margin-bottom: 12px; font-size: 0.92rem;">
-        <strong>Прогресс ученика:</strong> решено ${solvedTasks.size} из ${LESSONS.length} задач.
+      <div style="margin-bottom: 12px; font-size: 0.88rem; color: var(--text-secondary);">
+        Прогресс: решено <strong>${solvedTasks.size} из ${LESSONS.length}</strong> задач.
       </div>
       <div class="log-list">${itemsHtml}</div>
-      <div style="margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end;">
-        <button id="export-report-btn" class="btn-primary">💾 Скачать отчёт ученика (.txt)</button>
+      <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; gap: 8px;">
+        <input type="text" id="report-student-name" placeholder="Фамилия Имя, класс"
+          style="flex: 1; padding: 8px 10px; font-size: 0.86rem; border: 1px solid var(--border); border-radius: 6px;">
+        <button id="export-report-btn" class="btn-primary" type="button" style="flex: 0 0 auto;">Скачать отчёт (.txt)</button>
       </div>
     </div>
   `;
 
   document.body.appendChild(overlay);
   overlay.querySelector("#close-log-btn").onclick = () => overlay.remove();
-  overlay.querySelector("#export-report-btn").onclick = downloadStudentReport;
+  overlay.querySelector("#export-report-btn").onclick = () => {
+    const nameVal = overlay.querySelector("#report-student-name").value;
+    downloadStudentReport(nameVal);
+  };
   overlay.onclick = (e) => {
     if (e.target === overlay) overlay.remove();
   };
@@ -417,21 +450,20 @@ function showCheatLogModal() {
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
-    registerCheat("Вы покинули вкладку с тренажёром.");
+    registerCheat("Переключение на другую вкладку или сворачивание окна.");
   }
 });
 
 window.addEventListener("blur", () => {
-  registerCheat("Окно тренажёра потеряло фокус.");
+  registerCheat("Потеря фокуса окна тренажёра.");
 });
 
 document.addEventListener("copy", (e) => {
   e.preventDefault();
-  registerCheat("Копирование материалов со страницы запрещено.");
+  registerCheat("Попытка копирования текста со страницы.");
 });
 
 document.addEventListener("paste", (e) => {
   e.preventDefault();
-  registerCheat("Вставка готового кода из буфера запрещена.");
+  registerCheat("Попытка вставки текста из буфера обмена.");
 });
-
